@@ -372,6 +372,49 @@ export function ticketRoutes(fastify: FastifyInstance) {
     }
   );
 
+  // Bounded incident inventory for Altair's daily investigation. Filter in the
+  // database before loading context; the general /tickets/all route is unbounded.
+  fastify.get(
+    "/api/v1/tickets/incidents",
+    { preHandler: requirePermission(["issue::read"]) },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const query = request.query as Record<string, unknown>;
+      const limit = Number(query.limit ?? 25);
+      const since = new Date(String(query.since ?? ""));
+      const cursor = query.cursor;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+          Number.isNaN(since.getTime()) ||
+          (cursor !== undefined && (typeof cursor !== "string" || !cursor))) {
+        return reply.status(400).send({ error: "Invalid incident pagination parameters" });
+      }
+
+      const rows = await prisma.ticket.findMany({
+        where: {
+          hidden: false,
+          type: "incident",
+          createdAt: { gte: since },
+          ...(query.onlyUnanalysed === "true" ? { isAnalysed: false } : {}),
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor as string }, skip: 1 } : {}),
+        select: {
+          id: true, title: true, createdAt: true,
+          isComplete: true, isAnalysed: true,
+          Comment: {
+            where: { text: { contains: '"_altair_ctx":true' } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { text: true },
+          },
+        },
+      });
+      const hasMore = rows.length > limit;
+      const tickets = rows.slice(0, limit);
+      return reply.send({ tickets, nextCursor: hasMore ? tickets[tickets.length - 1].id : null });
+    }
+  );
+
   // Get all tickets (admin)
   fastify.get(
     "/api/v1/tickets/all",
