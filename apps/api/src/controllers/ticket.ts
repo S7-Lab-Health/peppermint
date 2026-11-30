@@ -376,8 +376,19 @@ export function ticketRoutes(fastify: FastifyInstance) {
   // database before loading context; the general /tickets/all route is unbounded.
   fastify.get(
     "/api/v1/tickets/incidents",
-    { preHandler: requirePermission(["issue::read"]) },
     async (request: FastifyRequest, reply: FastifyReply) => {
+      // Match /tickets/all: Altair uses a JWT from /auth/login, not a
+      // browser-bound Peppermint session. The role hook can admit anonymous
+      // callers when roles_active is disabled and reject this service account.
+      const authorization = request.headers.authorization;
+      if (!authorization?.startsWith("Bearer ")) {
+        return reply.status(401).send({ error: "Unauthorized" });
+      }
+      try {
+        checkToken(authorization.slice(7));
+      } catch {
+        return reply.status(401).send({ error: "Unauthorized" });
+      }
       const query = request.query as Record<string, unknown>;
       const limit = Number(query.limit ?? 25);
       const since = new Date(String(query.since ?? ""));
