@@ -2,6 +2,10 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { track } from "../lib/hog";
 import { requirePermission } from "../lib/roles";
 import { checkSession } from "../lib/session";
+import {
+  InvalidWebhookUrlError,
+  validateWebhookUrl,
+} from "../lib/webhookSecurity";
 import { prisma } from "../prisma";
 
 export function webhookRoutes(fastify: FastifyInstance) {
@@ -14,6 +18,17 @@ export function webhookRoutes(fastify: FastifyInstance) {
     async (request: FastifyRequest, reply: FastifyReply) => {
       const user = await checkSession(request);
       const { name, url, type, active, secret }: any = request.body;
+
+      try {
+        await validateWebhookUrl(url);
+      } catch (error) {
+        const message =
+          error instanceof InvalidWebhookUrlError
+            ? error.message
+            : "Webhook URL could not be validated.";
+        return reply.status(400).send({ message, success: false });
+      }
+
       await prisma.webhooks.create({
         data: {
           name,

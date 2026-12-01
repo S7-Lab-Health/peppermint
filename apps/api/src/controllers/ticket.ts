@@ -19,6 +19,7 @@ import {
 import { sendWebhookNotification } from "../lib/notifications/webhook";
 import { requirePermission } from "../lib/roles";
 import { checkSession } from "../lib/session";
+import { validateWebhookUrl } from "../lib/webhookSecurity";
 import { prisma } from "../prisma";
 
 const validateEmail = (email: string) => {
@@ -857,6 +858,21 @@ export function ticketRoutes(fastify: FastifyInstance) {
         const url = webhook[i].url;
 
         if (webhook[i].active === true) {
+          // Defensive re-check at send time: the URL may have been stored
+          // before this validation existed, or its DNS answer may have
+          // changed since creation (DNS rebinding) - never POST to a
+          // non-public address.
+          try {
+            await validateWebhookUrl(url);
+          } catch (error: any) {
+            console.error(
+              `Refusing to send webhook notification: ${
+                error.message || error
+              }`
+            );
+            continue;
+          }
+
           const s = status ? "Completed" : "Outstanding";
           if (url.includes("discord.com")) {
             const message = {
@@ -866,7 +882,7 @@ export function ticketRoutes(fastify: FastifyInstance) {
               username: "Peppermint.sh",
             };
             axios
-              .post(url, message)
+              .post(url, message, { maxRedirects: 0 })
               .then((response) => {
                 console.log("Message sent successfully!");
                 console.log("Discord API response:", response.data);
@@ -875,14 +891,22 @@ export function ticketRoutes(fastify: FastifyInstance) {
                 console.error("Error sending message:", error);
               });
           } else {
-            await axios.post(`${webhook[i].url}`, {
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                data: `Ticket ${ticket.id} created by ${ticket.email}, has had it's status changed to ${s}`,
-              }),
-            });
+            try {
+              await axios.post(
+                `${webhook[i].url}`,
+                {
+                  headers: {
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    data: `Ticket ${ticket.id} created by ${ticket.email}, has had it's status changed to ${s}`,
+                  }),
+                },
+                { maxRedirects: 0 }
+              );
+            } catch (error) {
+              console.error("Error sending webhook:", error);
+            }
           }
         }
       }
