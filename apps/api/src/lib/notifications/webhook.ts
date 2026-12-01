@@ -1,4 +1,5 @@
 import axios from "axios";
+import { validateWebhookUrl } from "../webhookSecurity";
 
 function getPriorityColor(priority: string): number {
   switch (priority.toLowerCase()) {
@@ -17,6 +18,18 @@ export async function sendWebhookNotification(webhook: any, message: any) {
   if (!webhook.active) return;
 
   const url = webhook.url;
+
+  // Defensive re-check at send time: the URL may have been stored before
+  // this validation existed, or its DNS answer may have changed since
+  // creation (DNS rebinding) - never POST to a non-public address.
+  try {
+    await validateWebhookUrl(url);
+  } catch (error: any) {
+    console.error(
+      `Refusing to send webhook notification: ${error.message || error}`
+    );
+    return;
+  }
 
   if (url.includes("discord.com")) {
     const discordMessage = {
@@ -81,7 +94,7 @@ export async function sendWebhookNotification(webhook: any, message: any) {
     };
 
     try {
-      await axios.post(url, discordMessage);
+      await axios.post(url, discordMessage, { maxRedirects: 0 });
       console.log("Discord webhook message sent successfully!");
     } catch (error: any) {
       if (error.response) {
@@ -93,9 +106,13 @@ export async function sendWebhookNotification(webhook: any, message: any) {
     }
   } else {
     try {
-      await axios.post(url, {
-        data: message,
-      });
+      await axios.post(
+        url,
+        {
+          data: message,
+        },
+        { maxRedirects: 0 }
+      );
     } catch (error) {
       console.error("Error sending webhook:", error);
     }
