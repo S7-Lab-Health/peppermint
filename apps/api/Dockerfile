@@ -46,11 +46,15 @@ RUN yarn turbo run build --filter=database
 FROM base AS runner
 WORKDIR /app
 
-# Don't run production as root
-# RUN addgroup --system --gid 1001 prod
-# RUN adduser --system --uid 1001 prod
-# USER prod
-COPY --from=installer /app .
+# Don't run production as root. Give prod a real home directory rather than
+# the adduser default of /nonexistent -- Node/npm tooling invoked at runtime
+# can expect a writable $HOME.
+RUN addgroup --system --gid 1001 prod \
+    && adduser --system --uid 1001 --ingroup prod --home /home/prod prod \
+    && chown -R prod:prod /home/prod
+ENV HOME=/home/prod
+COPY --from=installer --chown=prod:prod /app .
+USER prod
 
 EXPOSE 8090
 CMD ["node", "apps/api/dist/"]

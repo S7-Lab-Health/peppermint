@@ -16,6 +16,7 @@ async function main() {
         name: "admin",
         isAdmin: true,
         password:
+          // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- ALTAIRHEAL-776: documented first-run admin password (README.md: "admin@admin.com" / "1234"), intentionally public like Grafana's admin/admin, not a leaked secret. Operators must rotate it immediately after first login.
           "$2b$10$BFmibvOW7FtY0soAAwujoO9y2tIyB7WEJ2HNq9O7zh9aeejMvRsKu",
         language: "en",
       },

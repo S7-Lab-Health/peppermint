@@ -31,17 +31,25 @@ RUN cd apps/client && yarn build
 
 FROM node:lts AS runner
 
-COPY --from=builder /app/apps/api/ ./apps/api/
-COPY --from=builder /app/apps/client/.next/standalone ./apps/client
-COPY --from=builder /app/apps/client/.next/static ./apps/client/.next/static
-COPY --from=builder /app/apps/client/public ./apps/client/public
-COPY --from=builder /app/ecosystem.config.js ./ecosystem.config.js
+# Install PM2 globally (needs root)
+RUN npm install -g pm2
+
+# Don't run production as root. PM2 needs a writable $HOME (it keeps its
+# daemon state/logs in ~/.pm2), so give prod a real home directory.
+RUN addgroup --system --gid 1001 prod \
+    && adduser --system --uid 1001 --ingroup prod --home /home/prod prod \
+    && chown -R prod:prod /home/prod
+ENV HOME=/home/prod
+
+COPY --from=builder --chown=prod:prod /app/apps/api/ ./apps/api/
+COPY --from=builder --chown=prod:prod /app/apps/client/.next/standalone ./apps/client
+COPY --from=builder --chown=prod:prod /app/apps/client/.next/static ./apps/client/.next/static
+COPY --from=builder --chown=prod:prod /app/apps/client/public ./apps/client/public
+COPY --from=builder --chown=prod:prod /app/ecosystem.config.js ./ecosystem.config.js
+USER prod
 
 # Expose the ports for both apps
 EXPOSE 3000 5003
-
-# Install PM2 globally
-RUN npm install -g pm2
 
 # Start both apps using PM2
 CMD ["pm2-runtime", "ecosystem.config.js"]
