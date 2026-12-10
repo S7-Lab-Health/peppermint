@@ -29,7 +29,7 @@ RUN cd apps/client && yarn install --production --ignore-scripts --prefer-offlin
 RUN cd apps/client && yarn add --dev typescript@5.4 @types/node@17.0.4 --network-timeout 1000000
 RUN cd apps/client && yarn build
 
-FROM node:lts AS runner
+FROM node:lts-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS runner
 
 # Install PM2 globally (needs root)
 RUN npm install -g pm2
