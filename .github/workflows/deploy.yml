@@ -75,6 +75,7 @@ jobs:
               output.write(f'ACR_POOL_GUARD={policy}\n')
               output.write('ACR_REGISTRY=acraltairprod\n')
               output.write('ACR_AGENT_POOL=agentpool-production\n')
+              output.write('ACR_REGISTRY_VCPU_LIMIT=32\n')
               output.write('ACR_COORDINATION_ACCOUNT=altairasprod\n')
               output.write('ACR_COORDINATION_CONTAINER=acr-pool-coordination\n')
           PY
